@@ -1,7 +1,7 @@
 name: gitleaks
 
-# Scans the commits each push or PR adds, and flags commits that weren't scanned by the local
-# hook (no "Scanned-by: gitleaks" trailer). Run it manually to scan the full history.
+# Scans the commits each push or PR adds (a found secret fails the run), and warns about commits that weren't
+# scanned by the local hook (no "Scanned-by: gitleaks" trailer; a warning only, no failure email). Run it manually to scan the full history.
 # Turn off the trailer check for a repo with the Actions variable REQUIRE_SCANNED_BY=false.
 on:
   push:
@@ -69,11 +69,13 @@ jobs:
               case "$aname$cname" in *'[bot]'*) continue ;; esac
               git log -1 --format=%B "$sha" | grep -qx 'Scanned-by: gitleaks' || echo "${sha:0:8} $subject"
             done)
+          # A warning, not a failure (Thomas, 2026-12-20: "I never ever want to see a false positive"): the scan
+          # step above already checked these commits, and only a found secret fails the run and sends an email.
           if [ -n "$missing" ]; then
-            echo "::error::Commits without a 'Scanned-by: gitleaks' trailer. The client that made them doesn't have the gitleaks hook (or skipped it):"
+            echo "::warning::Commits without a 'Scanned-by: gitleaks' trailer (scanned above, nothing found). The client that made them doesn't have the gitleaks hook (or skipped it):"
             echo "$missing"
             echo
             echo "Set up that client: https://github.com/thomashigdon/git-hooks#set-up-a-new-client"
-            exit 1
+            exit 0
           fi
           echo "All commits were scanned locally."
